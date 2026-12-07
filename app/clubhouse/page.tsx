@@ -26,6 +26,7 @@ type Activity = {
   id: string; user_name: string | null; result: string | null; units: number | null;
   kind: string; created_at: string;
 };
+type Player = { id: string; display_name: string | null };
 
 function odds(value: number | null) {
   return value === null ? "—" : value > 0 ? `+${value}` : String(value);
@@ -43,6 +44,9 @@ export default function ClubhousePage() {
   const [error, setError] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const [updated, setUpdated] = useState<Date | null>(null);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [history, setHistory] = useState<Pick[]>([]);
+  const [selectedUser, setSelectedUser] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -57,14 +61,16 @@ export default function ClubhousePage() {
         if (!user) return;
         const week = getPacificWeekWindow(new Date(), 2);
         const weekDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(week.start);
-        const [pickData, parlayData, lockData, activityData] = await Promise.all([
+        const [pickData, parlayData, lockData, activityData, profileData, historyData] = await Promise.all([
           supabase.from("picks").select("id,user_id,user_name,game_id,pick,bet_type,line,odds,result,game:games!inner(id,away_team,home_team,starts_at,status,away_score,home_score)").gte("game.starts_at", week.startIso).order("created_at", { ascending: false }),
           supabase.rpc("friends_parlays"),
           supabase.from("weekly_locks").select("user_id,pick_id").eq("week_start", weekDate),
           supabase.from("wager_records").select("id,user_name,result,units,kind,created_at").gte("created_at", week.startIso).order("created_at", { ascending: false }),
+          supabase.from("profiles").select("id,display_name").order("display_name"),
+          supabase.from("picks").select("id,user_id,user_name,game_id,pick,bet_type,line,odds,result,game:games!inner(id,away_team,home_team,starts_at,status,away_score,home_score)").order("created_at", { ascending: false }),
         ]);
         if (!active) return;
-        if (pickData.error || parlayData.error || lockData.error || activityData.error) throw new Error("Could not refresh the Clubhouse. Please try again shortly.");
+        if (pickData.error || parlayData.error || lockData.error || activityData.error || profileData.error || historyData.error) throw new Error("Could not refresh the Clubhouse. Please try again shortly.");
         // Locks may have been placed before the current week began.
         const missingIds = (lockData.data ?? []).filter((lock) => !(pickData.data ?? []).some((pick) => pick.id === lock.pick_id)).map((lock) => lock.pick_id);
         let lockPicks: unknown[] = [];
@@ -78,6 +84,8 @@ export default function ClubhousePage() {
         setParlays(parlayData.data ?? []);
         setLocks(lockData.data ?? []);
         setActivity(activityData.data ?? []);
+        setPlayers(profileData.data ?? []);
+        setHistory(historyData.data as unknown as Pick[] ?? []);
         setUpdated(new Date());
         setError("");
       } catch (reason) {
@@ -107,6 +115,18 @@ export default function ClubhousePage() {
     if (!seen.has(key)) { seen.add(key); rivalries.push({ key, first, second }); }
   }
   const settled = activity.filter((bet) => ["win", "loss", "push", "void"].includes(resultCode(bet.result))).slice(0, 8);
+  const teamRecord = new Map<string, { team: string; wins: number; losses: number; ties: number; bets: number }>();
+  for (const pick of history.filter((item) => item.user_id === selectedUser && item.game && ["win", "loss", "push"].includes(resultCode(item.result)))) {
+    const type = pick.bet_type?.toLowerCase();
+    const teams = type === "total" ? [pick.game!.away_team, pick.game!.home_team] : [pick.pick];
+    for (const team of teams) {
+      const row = teamRecord.get(team) ?? { team, wins: 0, losses: 0, ties: 0, bets: 0 };
+      row.bets++; const result = resultCode(pick.result);
+      if (result === "win") row.wins++; else if (result === "loss") row.losses++; else row.ties++;
+      teamRecord.set(team, row);
+    }
+  }
+  const teamRows = [...teamRecord.values()].sort((a, b) => b.bets - a.bets || a.team.localeCompare(b.team));
   const card = "rounded-2xl border border-gray-200 bg-white p-4 shadow-sm";
   return <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-28">
     <header className="rounded-2xl bg-[#18453B] p-6 text-white">
@@ -160,10 +180,18 @@ export default function ClubhousePage() {
         })}</div>
         {!locks.length && <p className={card}>Nobody has planted their flag this week. Make your lock on the Leaderboard.</p>}
       </section>
-      <section aria-labelledby="headlines"><h2 id="headlines" className="mb-3 text-xl font-black">Crew Headlines</h2>
-        <p className="mb-3 text-sm text-gray-600">Latest results from wagers placed in this Tuesday–Monday week.</p>
-        <ul className="space-y-2">{settled.map((bet) => <li key={bet.id} className={card}><strong>{bet.user_name || "Player"}</strong> · {resultCode(bet.result)} · {bet.kind === "parlay" ? "Parlay" : "Single"} · {Number(bet.units ?? 0) >= 0 ? "+" : ""}{Number(bet.units ?? 0).toFixed(2)} units</li>)}</ul>
-        {!settled.length && <p className={card}>The week’s story is still being written. Results appear as bets settle.</p>}
+      <section aria-labelledby="team-record"><h2 id="team-record" className="mb-3 text-xl font-black">Crew Team Records</h2>
+        <p className="mb-3 text-sm text-gray-600">Single game picks only. Spread and moneyline picks count for the selected team; totals count for both teams in that game. Pushes count as ties.</p>
+        <label className="mb-4 flex flex-wrap items-center gap-3 font-semibold">Choose a player
+          <select aria-label="Choose a player" value={selectedUser} onChange={(event) => setSelectedUser(event.target.value)} className="rounded-lg border border-gray-300 bg-white px-3 py-2">
+            <option value="">Select a player</option>{players.map((player) => <option key={player.id} value={player.id}>{player.display_name || "Player"}</option>)}
+          </select>
+        </label>
+        {!selectedUser ? <p className={card}>Select someone to see which teams they bet most and their record.</p> : !teamRows.length ? <p className={card}>No settled single game picks for this player yet.</p> : <div className={`${card} overflow-x-auto`}>
+          <table className="w-full min-w-[440px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-gray-500"><th className="py-2">Team</th><th className="py-2">Bets</th><th className="py-2">W</th><th className="py-2">L</th><th className="py-2">T</th></tr></thead><tbody>
+            {teamRows.map((row) => <tr key={row.team} className="border-b last:border-0"><th scope="row" className="py-3 font-semibold">{row.team}</th><td>{row.bets}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.ties}</td></tr>)}
+          </tbody></table>
+        </div>}
       </section>
     </>}
   </main>;
