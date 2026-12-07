@@ -180,18 +180,30 @@ export default function ClubhousePage() {
         })}</div>
         {!locks.length && <p className={card}>Nobody has planted their flag this week. Make your lock on the Leaderboard.</p>}
       </section>
-      <section aria-labelledby="team-record"><h2 id="team-record" className="mb-3 text-xl font-black">Crew Team Records</h2>
-        <p className="mb-3 text-sm text-gray-600">Single game picks only. Spread and moneyline picks count for the selected team; totals count for both teams in that game. Pushes count as ties.</p>
-        <label className="mb-4 flex flex-wrap items-center gap-3 font-semibold">Choose a player
-          <select aria-label="Choose a player" value={selectedUser} onChange={(event) => setSelectedUser(event.target.value)} className="rounded-lg border border-gray-300 bg-white px-3 py-2">
-            <option value="">Select a player</option>{players.map((player) => <option key={player.id} value={player.id}>{player.display_name || "Player"}</option>)}
-          </select>
-        </label>
-        {!selectedUser ? <p className={card}>Select someone to see which teams they bet most and their record.</p> : !teamRows.length ? <p className={card}>No settled single game picks for this player yet.</p> : <div className={`${card} overflow-x-auto`}>
-          <table className="w-full min-w-[440px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-gray-500"><th className="py-2">Team</th><th className="py-2">Bets</th><th className="py-2">W</th><th className="py-2">L</th><th className="py-2">T</th></tr></thead><tbody>
-            {teamRows.map((row) => <tr key={row.team} className="border-b last:border-0"><th scope="row" className="py-3 font-semibold">{row.team}</th><td>{row.bets}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.ties}</td></tr>)}
-          </tbody></table>
-        </div>}
+      <section aria-labelledby="team-record" className="overflow-hidden rounded-3xl border border-[#23483e] bg-[#102a24] text-white shadow-xl shadow-[#102a24]/15">
+        <div className="bg-gradient-to-r from-[#18453B] to-[#24614f] p-5 text-white sm:p-6">
+          <p className="text-[11px] font-extrabold uppercase tracking-[.2em] text-emerald-200">The scouting report</p>
+          <h2 id="team-record" className="mt-1 text-2xl font-black tracking-tight">Crew Team Records</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-emerald-50/80">See who your crew backs most—and how often those picks cash.</p>
+          <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-emerald-100">Choose a player
+            <select aria-label="Choose a player" value={selectedUser} onChange={(event) => setSelectedUser(event.target.value)} className="mt-2 block w-full rounded-xl border border-white/20 bg-[#102a24] px-4 py-3 text-base font-semibold normal-case tracking-normal text-white outline-none focus:ring-2 focus:ring-emerald-300 sm:max-w-sm">
+              <option value="">Select a player</option>{players.map((player) => <option key={player.id} value={player.id}>{player.display_name || "Player"}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="p-3 sm:p-5">
+          <p className="mb-3 px-1 text-xs leading-relaxed text-emerald-100/65">Single game bets · spread and moneyline track the picked team · totals are credited to both teams · pushes count as ties.</p>
+          {!selectedUser ? <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-8 text-center text-sm text-emerald-100/75">Pick a player above to open their team card.</div> : !teamRows.length ? <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-8 text-center text-sm text-emerald-100/75">No settled single game picks for this player yet.</div> : <ol className="space-y-2">
+            {teamRows.map((row, index) => <li key={row.team} className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#183b32] to-[#163229] p-4 shadow-lg shadow-black/10">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-sm font-black text-emerald-200">{String(index + 1).padStart(2, "0")}</span>
+                <div className="min-w-0 flex-1"><h3 className="truncate text-base font-extrabold tracking-tight sm:text-lg">{row.team}</h3><p className="mt-0.5 text-[10px] font-bold uppercase tracking-[.16em] text-emerald-100/55">{row.bets} {row.bets === 1 ? "bet" : "bets"}</p></div>
+                <div className="shrink-0 text-right"><span className="text-2xl font-black tabular-nums sm:text-3xl">{row.wins}<span className="mx-0.5 text-emerald-100/35">–</span>{row.losses}<span className="mx-0.5 text-emerald-100/35">–</span>{row.ties}</span><p className="text-[9px] font-bold uppercase tracking-[.16em] text-emerald-100/55">W <span className="text-rose-200">L</span> <span className="text-amber-200">T</span></p></div>
+              </div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10" role="img" aria-label={`${row.wins} wins out of ${row.wins + row.losses} decided bets`}><div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-lime-300" style={{ width: `${row.wins + row.losses ? row.wins / (row.wins + row.losses) * 100 : 0}%` }} /></div>
+            </li>)}
+          </ol>}
+        </div>
       </section>
     </>}
   </main>;
