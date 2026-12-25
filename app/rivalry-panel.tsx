@@ -7,7 +7,7 @@ import { resultCode, rivalryRecord, type RivalPick } from "@/lib/rivalries";
 import { wagerMatchup } from "@/lib/wager-matchup";
 
 type Lock = { user_id: string; week_start: string; pick_id: string };
-type RecapWager = { user_id: string; units: number | null; result: string | null; created_at: string; kind: string };
+type RecapWager = { user_id: string; units: number | null; result: string | null; created_at: string; kind: string; game: { starts_at: string } | null };
 type Player = { id: string; display_name: string | null };
 
 export default function RivalryPanel() {
@@ -35,16 +35,16 @@ export default function RivalryPanel() {
       if (!active) return;
       setUserId(auth.data.user?.id ?? "");
       const [pickData, lockData, profileData, wagerData] = await Promise.all([
-        supabase.from("picks").select("id,user_id,game_id,pick,bet_type,line,result,units,game:games(starts_at,away_team,home_team)"),
+        supabase.from("picks").select("id,user_id,game_id,pick,bet_type,line,result,units,game:games!inner(starts_at,away_team,home_team,sport)").order("created_at", { ascending: false }),
         supabase.from("weekly_locks").select("user_id,week_start,pick_id"),
         supabase.from("profiles").select("id,display_name"),
-        supabase.from("wager_records").select("user_id,units,result,created_at,kind"),
+        supabase.from("picks").select("user_id,units,result,created_at,game:games!inner(starts_at)"),
       ]);
       if (!active) return;
       if (pickData.error || lockData.error || profileData.error || wagerData.error) {
         setMessage("Unable to load locks and rivalries. Check the weekly locks database migration.");
       } else {
-        setRecapWagers(wagerData.data ?? []);
+        setRecapWagers((wagerData.data ?? []) as unknown as RecapWager[]);
         setPicks((pickData.data ?? []) as unknown as RivalPick[]);
         setLocks(lockData.data ?? []);
         setPlayers(profileData.data ?? []);
@@ -56,6 +56,7 @@ export default function RivalryPanel() {
   }, []);
 
   const name = (id: string) => players.find((player) => player.id === id)?.display_name || "Player";
+  // Locks follow kickoff week; bet placement date is irrelevant.
   const weekPicks = picks.filter((pick) => pick.game && isWithinWeeklyWindow(pick.game.starts_at, week));
   const currentLock = locks.find((lock) => lock.user_id === userId && lock.week_start === weekDate);
   const eligible = weekPicks.filter((pick) => pick.user_id === userId && pick.game
@@ -112,7 +113,7 @@ export default function RivalryPanel() {
       </select></label>
       <p className="text-sm text-gray-600">{recapWeek.label} · Settled results for bets placed this week. Updates as games finish.</p>
       <ol className="mt-3 space-y-2">{players.map((player) => {
-        const bets = recapWagers.filter((bet) => bet.user_id === player.id && isWithinWeeklyWindow(bet.created_at, recapWeek));
+        const bets = recapWagers.filter((bet) => bet.user_id === player.id && bet.game && isWithinWeeklyWindow(bet.game.starts_at, recapWeek));
         const settled = bets.filter((bet) => ["win", "loss", "push", "void"].includes(resultCode(bet.result)));
         const net = settled.reduce((sum, bet) => sum + Number(bet.units ?? 0), 0);
         const bestParlay = settled.filter((bet) => bet.kind === "parlay" && resultCode(bet.result) === "win").sort((a, b) => Number(b.units) - Number(a.units))[0];

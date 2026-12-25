@@ -27,8 +27,7 @@ begin
   from public.picks p join public.games g on g.id = p.game_id
   where p.id = p_pick_id and p.user_id = auth.uid();
   if not found then raise exception 'Choose one of your single wagers.'; end if;
-  if coalesce(chosen.sport,'') not in ('nfl','ncaaf') or chosen.starts_at is null
-    or chosen.starts_at <= now() or chosen.status is distinct from 'scheduled'
+  if chosen.starts_at is null or chosen.starts_at <= now() or chosen.status is distinct from 'scheduled'
     or lower(coalesce(chosen.result,'pending')) <> 'pending'
     or (chosen.starts_at at time zone 'America/Los_Angeles')::date < week_date
     or (chosen.starts_at at time zone 'America/Los_Angeles')::date >= week_date + 7
