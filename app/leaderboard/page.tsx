@@ -52,14 +52,33 @@ export default function LeaderboardPage() {
     if (version !== requestVersion.current) return;
     setCurrentUserId(user?.id ?? null);
 
-    const { data: picks, error: picksError } = await supabase
-      .from("wager_records")
-      .select("user_id, kind, result, units, created_at, sports")
-      .order("created_at", { ascending: true });
+    // Supabase/PostgREST limits each response. Fetch every page so older rows
+    // cannot crowd newer settled wagers out of the leaderboard calculation.
+    const pageSize = 1000;
+    const picks: Pick[] = [];
+    let pageOffset = 0;
+    let picksError: Error | null = null;
+    while (true) {
+      const { data, error } = await supabase
+        .from("wager_records")
+        .select("user_id, kind, result, units, created_at, sports")
+        .order("created_at", { ascending: true })
+        .order("user_id", { ascending: true })
+        .range(pageOffset, pageOffset + pageSize - 1);
 
-    if (version !== requestVersion.current) return;
+      if (version !== requestVersion.current) return;
+      if (error) {
+        picksError = error;
+        break;
+      }
+
+      picks.push(...(data ?? []) as Pick[]);
+      if (!data || data.length < pageSize) break;
+      pageOffset += pageSize;
+    }
+
     if (picksError) {
-      console.error("Error loading picks:", picksError);
+      console.error("Error loading leaderboard wagers:", picksError);
       setLoading(false);
       return;
     }
